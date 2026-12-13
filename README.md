@@ -1,7 +1,54 @@
-# MM-MIA — Multi-Modal Medical Imaging Analysis
+# BeyondPixels — Multimodal Medical Imaging Analysis
 
-**Project Artishow 2025-2026 — Télécom Paris**
-Multi-modal diagnosis of chest X-rays combining **text analysis** (radiology reports) and **image analysis** (DICOM/PNG) on the [Open-I](https://openi.nlm.nih.gov/) dataset.
+**Project Artishow 2025–2026 | Télécom Paris**
+
+A collaborative research prototype investigating multilabel chest-pathology classification using chest X-rays and radiology reports from [Open-I](https://openi.nlm.nih.gov/).
+
+## Research highlights
+
+- **95,931,925 parameters** in the bidirectional BERT–ViT model, predicting 21 labels.
+- **0.9886 mean test AUC** on the reported 968-sample test set; best validation AUC 0.9881.
+- Image-only DenseNet-121 baseline: **0.780 mean AUC**.
+- Interpretability experiments with attention maps, Grad-CAM and cross-modal ablation.
+
+These are results from the project's own evaluation, not independent clinical validation.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    T[Radiology report] --> B[Custom BERT encoder: 256d]
+    I[Chest X-ray] --> V[ViT-B/16: 197 tokens, 768d]
+    B --> P[Text projection: 512d]
+    V --> Q[Image projection: 512d]
+    P --> X[Bidirectional cross-attention: 8 heads]
+    Q --> X
+    X --> C[Text CLS pooling]
+    X --> A[Learned image attention pooling]
+    C --> F[Concatenate: 1024d]
+    A --> F
+    F --> H[Classification head: 512d]
+    H --> Y[21 label logits]
+```
+
+Text queries attend to image keys/values and image queries attend to text keys/values in parallel. Each branch includes residual connections, a feed-forward network and layer normalization. See [fusion implementation](src/mmmia/multimodal_fusion/architecture_1/).
+
+## Individual contributions — Aziz Chebil
+
+As documented in the [team tracking log](SUIVI.md), Aziz:
+
+- Linked image records with XML metadata and diagnostic labels.
+- Fine-tuned DenseNet-121 and ViT classifiers, experimenting with multilabel stratification, augmentation and asymmetric loss.
+- Implemented and trained the bidirectional cross-attention classifier using the team's text encoder and a pretrained chest X-ray ViT.
+- Investigated model behavior through attention maps, Grad-CAM, blank-input ablations and representation similarity.
+
+This was a collaborative project. The team's text models, alternative fusion architectures, DICOM processing, deployment and package refactoring are credited in the tracking log.
+
+## Evaluation and limitations
+
+The very high fusion AUC prompted investigation of possible dataset overlap and text-derived diagnostic shortcuts. The tracking log reports that attention frequently highlighted image borders, Grad-CAM localization was weak or inconsistent, and fused image representations were strongly sensitive to report content. Full radiology reports may contain diagnostic findings: the result is not evidence of equivalent image-only diagnostic accuracy or clinical readiness. The indication-only Q-Former experiment uses different inputs and is not a controlled head-to-head comparison. Independent validation and verification of pretraining/evaluation overlap are necessary before stronger claims.
+
+**Public mirror:** this repository contains code; the institutional GitLab LFS server hosts the original datasets and weights. Full reproduction requires access to those assets.
 
 ---
 
@@ -68,7 +115,9 @@ MM-MIA/
 - [Git LFS](https://git-lfs.com/) (`sudo apt install git-lfs && git lfs install`)
 - CUDA (optional, for GPU training — see note below)
 
-### Clone the repo
+### Clone the repo (institutional access)
+
+For public source inspection, clone `https://github.com/Aziz-Chebil/BeyondPixels.git`. The original LFS workflow below requires institutional access.
 ```bash
 git clone git@gitlab.enst.fr:proj104/2025-2026/MM-MIA.git
 cd MM-MIA
@@ -138,7 +187,7 @@ python -m mmmia.text_classification.scripts.finetune
 | Multimodal fusion (`architecture_3`) | Image + Text | Label-aligned Q-Former, image + indication only (no findings) | Macro AUC **0.70** / micro **0.76** |
 | DICOM 3D | Volume | 3D ResNet-18 (Kinetics-400) | AUC **0.592** |
 
-The near-perfect score of `architecture_1` (0.9886) motivated a dedicated interpretability analysis (attention maps, Grad-CAM, text/image ablation via cosine similarity) to confirm the signal genuinely comes from the image+report and rule out a data leak — see [`src/mmmia/multimodal_fusion/architecture_1/interpretability/`](src/mmmia/multimodal_fusion/architecture_1/interpretability/).
+The near-perfect score of `architecture_1` (0.9886) motivated a dedicated interpretability analysis (attention maps, Grad-CAM, text/image ablation via cosine similarity) to investigate the contribution of the image and report and assess potential leakage — see [`src/mmmia/multimodal_fusion/architecture_1/interpretability/`](src/mmmia/multimodal_fusion/architecture_1/interpretability/).
 
 ---
 
